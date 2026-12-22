@@ -31,20 +31,22 @@ type Client interface {
 	APIPath(target string) string
 }
 
-func NewClient(piHole model.PiHole, httpClient *http.Client) Client {
+func NewClient(piHole model.PiHole, httpClient, longHTTPClient *http.Client) Client {
 	logger := log.With().Str("client", piHole.URL.String()).Logger()
 	return &client{
-		piHole:     piHole,
-		logger:     &logger,
-		httpClient: httpClient,
+		piHole:         piHole,
+		logger:         &logger,
+		httpClient:     httpClient,
+		longHTTPClient: longHTTPClient,
 	}
 }
 
 type client struct {
-	piHole     model.PiHole
-	auth       auth
-	logger     *zerolog.Logger
-	httpClient *http.Client
+	piHole         model.PiHole
+	auth           auth
+	logger         *zerolog.Logger
+	httpClient     *http.Client
+	longHTTPClient *http.Client
 }
 
 type auth struct {
@@ -94,7 +96,7 @@ func (client *client) PostAuth() error {
 		return client.wrapError(err, req)
 	}
 
-	body, err := io.ReadAll(response.Body)
+	body, err := readLimited(response.Body, maxJSONBody)
 	if err != nil {
 		return client.wrapError(err, req)
 	}
@@ -115,13 +117,17 @@ func (client *client) PostAuth() error {
 
 func (client *client) DeleteSession() error {
 	client.logger.Debug().Msg("Delete session")
-	if err := client.auth.verify(); err != nil {
-		return client.wrapError(err, nil)
-	}
 
+	// Check for a session before validating it. A client that never
+	// authenticated has nothing to tear down, and returning an error here would
+	// burn the whole retry budget on a call that can never succeed.
 	if client.auth.sid == "" {
 		log.Debug().Msg("Trying to delete empty session")
 		return nil
+	}
+
+	if err := client.auth.verify(); err != nil {
+		return client.wrapError(err, nil)
 	}
 
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodDelete, client.APIPath("auth"), nil)
@@ -157,7 +163,7 @@ func (client *client) GetTeleporter() ([]byte, error) {
 	req.Header.Set("Sid", client.auth.sid)
 	req.Header.Set("User-Agent", userAgent)
 
-	response, err := client.httpClient.Do(req)
+	response, err := client.longHTTPClient.Do(req)
 	if err != nil {
 		return nil, client.wrapError(err, req)
 	}
@@ -167,7 +173,7 @@ func (client *client) GetTeleporter() ([]byte, error) {
 		return nil, client.wrapError(err, req)
 	}
 
-	body, err := io.ReadAll(response.Body)
+	body, err := readLimited(response.Body, maxTeleporterBody)
 	return body, client.wrapError(err, req)
 }
 
@@ -208,7 +214,7 @@ func (client *client) PostTeleporter(payload []byte, teleporterRequest *model.Po
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	req.Header.Set("User-Agent", userAgent)
 
-	response, err := client.httpClient.Do(req)
+	response, err := client.longHTTPClient.Do(req)
 	if err != nil {
 		return client.wrapError(err, req)
 	}
@@ -218,7 +224,8 @@ func (client *client) PostTeleporter(payload []byte, teleporterRequest *model.Po
 		return client.wrapError(err, req)
 	}
 
-	return nil
+	_, err = readLimited(response.Body, maxJSONBody)
+	return client.wrapError(err, req)
 }
 
 func (client *client) GetConfig() (*model.ConfigResponse, error) {
@@ -245,7 +252,7 @@ func (client *client) GetConfig() (*model.ConfigResponse, error) {
 		return &configResponse, client.wrapError(err, req)
 	}
 
-	body, err := io.ReadAll(response.Body)
+	body, err := readLimited(response.Body, maxJSONBody)
 	if err != nil {
 		return &configResponse, client.wrapError(err, req)
 	}
@@ -305,8 +312,9 @@ func (client *client) PostRunGravity() error {
 	}
 	req.Header.Set("Sid", client.auth.sid)
 	req.Header.Set("User-Agent", userAgent)
+	req.Close = true
 
-	response, err := client.httpClient.Do(req)
+	response, err := client.longHTTPClient.Do(req)
 	if err != nil {
 		return client.wrapError(err, req)
 	}
@@ -316,7 +324,8 @@ func (client *client) PostRunGravity() error {
 		return client.wrapError(err, req)
 	}
 
-	return err
+	_, err = readLimited(response.Body, maxJSONBody)
+	return client.wrapError(err, req)
 }
 
 func (client *client) String() string {
@@ -324,7 +333,7 @@ func (client *client) String() string {
 }
 
 func (client *client) APIPath(target string) string {
-	return client.piHole.URL.JoinPath("api", target).String()
+	return client.piHole.URL.JoinPath("api", target).String() // #nosec G125 -- Callers use fixed internal API paths.
 }
 
 func (client *client) wrapError(err error, req *http.Request) error {
@@ -343,4 +352,20 @@ func successfulHTTPStatus(statusCode int) error {
 	}
 
 	return fmt.Errorf("unexpected status code: %d", statusCode)
+}
+
+const (
+	maxJSONBody       = 16 << 20
+	maxTeleporterBody = 128 << 20
+)
+
+func readLimited(body io.Reader, limit int64) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(body, limit+1))
+	if err != nil {
+		return nil, fmt.Errorf("read response body: %w", err)
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("response body exceeds %d bytes", limit)
+	}
+	return data, nil
 }

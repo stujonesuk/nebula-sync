@@ -11,21 +11,20 @@ import (
 	"github.com/lovelaze/nebula-sync/internal/sync"
 )
 
-const (
-	port              = 8080
-	readHeaderTimeout = 10 * time.Second
-)
+const readHeaderTimeout = 10 * time.Second
 
 type Server struct {
 	state  *sync.State
 	router *chi.Mux
+	port   int
 }
 
-func NewServer(state *sync.State) *Server {
+func NewServer(state *sync.State, port int) *Server {
 	router := chi.NewRouter()
 	server := &Server{
 		state:  state,
 		router: router,
+		port:   port,
 	}
 
 	router.Get("/health", server.healthHandler)
@@ -37,14 +36,16 @@ func (s *Server) Start() {
 	go func() {
 		log.Debug().Msg("Starting http server")
 
-		server := &http.Server{
-			Handler:           s.router,
-			Addr:              fmt.Sprintf(":%d", port),
-			ReadHeaderTimeout: readHeaderTimeout,
-		}
-
-		if err := server.ListenAndServe(); err != nil {
+		if err := s.httpServer().ListenAndServe(); err != nil {
 			log.Fatal().Err(err).Msg("Failed to start http server")
 		}
 	}()
+}
+
+func (s *Server) httpServer() *http.Server {
+	return &http.Server{
+		Handler:           s.router,
+		Addr:              fmt.Sprintf(":%d", s.port),
+		ReadHeaderTimeout: readHeaderTimeout,
+	}
 }

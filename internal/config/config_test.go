@@ -29,6 +29,37 @@ func TestConfig_Load(t *testing.T) {
 	assert.Equal(t, "POST", conf.Sync.WebhookSettings.Failure.Method)
 }
 
+func TestConfig_LoadHealthPort(t *testing.T) {
+	t.Setenv("PRIMARY", "http://localhost:1337|asdf")
+	t.Setenv("REPLICAS", "http://localhost:1338|qwerty")
+	t.Setenv("FULL_SYNC", "false")
+	t.Setenv("HEALTHCHECK_PORT", "12345")
+
+	conf := Config{}
+	require.NoError(t, conf.Load())
+	assert.Equal(t, 12345, conf.HealthPort)
+
+	t.Setenv("HEALTHCHECK_PORT", "0")
+	require.ErrorContains(t, conf.Load(), "HEALTHCHECK_PORT")
+}
+
+func TestConfig_String_OmitsTargetPasswords(t *testing.T) {
+	t.Setenv("PRIMARY", "http://user:url-secret@localhost:1337|primary-secret")
+	t.Setenv("REPLICAS", "http://localhost:1338|replica-secret")
+	t.Setenv("FULL_SYNC", "false")
+	t.Setenv("HEALTHCHECK_PORT", "12345")
+
+	conf := Config{}
+	require.NoError(t, conf.Load())
+	got := conf.String()
+	assert.NotContains(t, got, "primary-secret")
+	assert.NotContains(t, got, "replica-secret")
+	assert.NotContains(t, got, "url-secret")
+	assert.Contains(t, got, "localhost:1337")
+	assert.Contains(t, got, "localhost:1338")
+	assert.Contains(t, got, "HealthPort:12345")
+}
+
 func TestConfig_loadSync(t *testing.T) {
 	conf := Config{}
 	assert.Nil(t, conf.Sync)

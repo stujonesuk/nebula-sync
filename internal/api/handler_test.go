@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/lovelaze/nebula-sync/internal/health"
 	"github.com/lovelaze/nebula-sync/internal/sync"
 )
 
@@ -16,10 +17,10 @@ func TestHealthHandler_healthy(t *testing.T) {
 	state := sync.NewState()
 	state.OnSuccess()
 
-	require.Len(t, state.Stack, 1)
-	require.True(t, state.Stack[0].Success)
+	require.Len(t, state.Outcomes(), 1)
+	require.True(t, state.Outcomes()[0].Success)
 
-	server := NewServer(state)
+	server := NewServer(state, health.DefaultPort)
 
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	resp := httptest.NewRecorder()
@@ -34,12 +35,12 @@ func TestHealthHandler_healthy(t *testing.T) {
 
 func TestHealthHandler_unhealthy(t *testing.T) {
 	state := sync.NewState()
-	state.OnFailure(errors.New(("test error")))
+	state.OnFailure(errors.New("test error"))
 
-	require.Len(t, state.Stack, 1)
-	require.False(t, state.Stack[0].Success)
+	require.Len(t, state.Outcomes(), 1)
+	require.False(t, state.Outcomes()[0].Success)
 
-	server := NewServer(state)
+	server := NewServer(state, health.DefaultPort)
 
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	resp := httptest.NewRecorder()

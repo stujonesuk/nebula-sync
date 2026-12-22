@@ -5,16 +5,18 @@ import (
 
 	"github.com/kelseyhightower/envconfig"
 
+	"github.com/lovelaze/nebula-sync/internal/health"
 	"github.com/lovelaze/nebula-sync/internal/pihole/model"
 	"github.com/lovelaze/nebula-sync/internal/sync/filter"
 )
 
 type Config struct {
-	Primary  model.PiHole   `ignored:"true" required:"true" envconfig:"PRIMARY"`
-	Replicas []model.PiHole `ignored:"true" required:"true" envconfig:"REPLICAS"`
-	Client   *Client        `ignored:"true"`
-	Sync     *Sync          `ignored:"true"`
-	API      *API           `                               envconfig:"API"`
+	Primary    model.PiHole   `ignored:"true" required:"true" envconfig:"PRIMARY"`
+	Replicas   []model.PiHole `ignored:"true" required:"true" envconfig:"REPLICAS"`
+	Client     *Client        `ignored:"true"`
+	Sync       *Sync          `ignored:"true"`
+	API        *API           `                               envconfig:"API"`
+	HealthPort int            `ignored:"true"`
 }
 
 type Sync struct {
@@ -159,6 +161,12 @@ func NewConfigSetting(enabled bool, included, excluded []string) *ConfigSetting 
 }
 
 func (c *Config) Load() error {
+	port, err := health.Port()
+	if err != nil {
+		return err
+	}
+	c.HealthPort = port
+
 	if err := envconfig.Process("", c); err != nil {
 		return err
 	}
@@ -209,7 +217,13 @@ func (s *Sync) loadConfigSettings() error {
 }
 
 func (c *Config) String() string {
-	return fmt.Sprintf("%+v", *c)
+	replicas := make([]string, 0, len(c.Replicas))
+	for i := range c.Replicas {
+		replicas = append(replicas, c.Replicas[i].String())
+	}
+
+	return fmt.Sprintf("{Primary:%s Replicas:%s Client:%+v Sync:%+v API:%+v HealthPort:%d}",
+		c.Primary.String(), replicas, c.Client, c.Sync, c.API, c.HealthPort)
 }
 
 func (s *Sync) String() string {
