@@ -178,7 +178,7 @@ linters:
     exhaustive:
       check:
         - switch
-        - map
+        - mapliteral
 
     exhaustruct:
       exclude:
@@ -298,6 +298,8 @@ linters:
         - name: function-length
           disabled: true
         - name: max-public-structs
+          disabled: true
+        - name: multiline-if-init
           disabled: true
         - name: import-shadowing
           disabled: true
