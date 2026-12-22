@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"crypto/tls"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -107,4 +108,32 @@ func TestWebhook(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "webhook returned status 400")
 	})
+}
+
+func TestWebhookTransport(t *testing.T) {
+	for _, skip := range []bool{false, true} {
+		client := NewClient(&config.WebhookSettings{Client: config.WebhookClient{SkipTLSVerification: skip}})
+		transport, ok := client.httpClient.Transport.(*http.Transport)
+		require.True(t, ok)
+		require.NotNil(t, transport.Proxy)
+		require.Equal(t, uint16(tls.VersionTLS12), transport.TLSClientConfig.MinVersion)
+		require.Equal(t, skip, transport.TLSClientConfig.InsecureSkipVerify)
+	}
+}
+
+func TestWebhookRejectsRedirect(t *testing.T) {
+	called := false
+	destination := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		called = true
+	}))
+	defer destination.Close()
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, destination.URL, http.StatusTemporaryRedirect)
+	}))
+	defer source.Close()
+	client := NewClient(&config.WebhookSettings{Success: config.WebhookRequest{
+		URL: source.URL, Method: http.MethodPost,
+	}})
+	require.ErrorContains(t, client.triggerSuccess(), "307")
+	require.False(t, called)
 }

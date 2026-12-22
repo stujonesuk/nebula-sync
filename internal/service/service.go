@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/robfig/cron/v3"
 	"github.com/rs/zerolog/log"
@@ -20,6 +21,8 @@ type Service struct {
 	conf      config.Config
 	callbacks []sync.Callback
 	State     *sync.State
+	// runCron starts the scheduler. Tests replace it so Run() does not block.
+	runCron func(*cron.Cron)
 }
 
 func NewService(target sync.Target, conf config.Config, callbacks ...sync.Callback) *Service {
@@ -31,6 +34,7 @@ func NewService(target sync.Target, conf config.Config, callbacks ...sync.Callba
 		conf:      conf,
 		callbacks: cbs,
 		State:     state,
+		runCron:   func(c *cron.Cron) { c.Run() },
 	}
 }
 
@@ -41,12 +45,14 @@ func Init() (*Service, error) {
 	}
 
 	httpClient := conf.Client.NewHTTPClient()
+	longHTTPClient := *httpClient
+	longHTTPClient.Timeout = time.Duration(conf.Client.LongTimeout) * time.Second
 	retry.Init(conf.Client)
 
-	primary := pihole.NewClient(conf.Primary, httpClient)
+	primary := pihole.NewClient(conf.Primary, httpClient, &longHTTPClient)
 	var replicas []pihole.Client
 	for _, replica := range conf.Replicas {
-		replicas = append(replicas, pihole.NewClient(replica, httpClient))
+		replicas = append(replicas, pihole.NewClient(replica, httpClient, &longHTTPClient))
 	}
 
 	webhookClient := webhook.NewClient(conf.Sync.WebhookSettings)
@@ -55,7 +61,7 @@ func Init() (*Service, error) {
 	service := NewService(target, conf, webhookClient)
 
 	if conf.API.Enabled && conf.Sync.Cron != nil {
-		server := api.NewServer(service.State)
+		server := api.NewServer(service.State, conf.HealthPort)
 		server.Start()
 	}
 
@@ -67,7 +73,10 @@ func (service *Service) Run() error {
 	log.Debug().Str("config", service.conf.String()).Msgf("Settings")
 
 	if err := service.sync(service.target); err != nil {
-		return err
+		if service.conf.Sync.Cron == nil {
+			return err
+		}
+		log.Error().Err(err).Msg("Initial sync failed, continuing on cron schedule")
 	}
 
 	if service.conf.Sync.Cron != nil {
@@ -115,6 +124,6 @@ func (service *Service) startCron(cmd func()) error {
 		return fmt.Errorf("cron job: %w", err)
 	}
 
-	cron.Run()
+	service.runCron(cron)
 	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/robfig/cron/v3"
 	"github.com/stretchr/testify/require"
 
 	"github.com/lovelaze/nebula-sync/internal/config"
@@ -108,6 +109,68 @@ func TestRun_webhook_failure(t *testing.T) {
 	target.AssertCalled(t, "SelectiveSync", conf.Sync)
 	callback.AssertCalled(t, "OnFailure", syncErr)
 	callback.AssertNotCalled(t, "OnSuccess")
+}
+
+func TestRun_cron_continues_after_initial_failure(t *testing.T) {
+	cronExpr := "@hourly"
+	syncErr := errors.New("replica unreachable")
+	conf := config.Config{
+		Primary:  model.PiHole{},
+		Replicas: []model.PiHole{},
+		Sync: &config.Sync{
+			FullSync: true,
+			Cron:     &cronExpr,
+		},
+	}
+
+	target := syncmock.NewTarget(t)
+	callback := syncmock.NewCallback(t)
+	target.On("FullSync", conf.Sync).Return(syncErr).Once()
+	target.On("FullSync", conf.Sync).Return(nil).Once()
+	callback.On("OnFailure", syncErr).Return(nil).Once()
+	callback.On("OnSuccess").Return(nil).Once()
+
+	service := NewService(target, conf, callback)
+	service.runCron = func(scheduler *cron.Cron) {
+		outcome, ok := service.State.Latest()
+		require.True(t, ok)
+		require.False(t, outcome.Success)
+
+		entries := scheduler.Entries()
+		require.Len(t, entries, 1)
+		entries[0].Job.Run()
+
+		outcome, ok = service.State.Latest()
+		require.True(t, ok)
+		require.True(t, outcome.Success)
+	}
+
+	err := service.Run()
+	require.NoError(t, err)
+	target.AssertCalled(t, "FullSync", conf.Sync)
+	callback.AssertCalled(t, "OnFailure", syncErr)
+	callback.AssertCalled(t, "OnSuccess")
+}
+
+func TestRun_invalidCronAfterInitialFailure(t *testing.T) {
+	cronExpr := "not a schedule"
+	syncErr := errors.New("replica unreachable")
+	conf := config.Config{
+		Sync: &config.Sync{FullSync: true, Cron: &cronExpr},
+	}
+	target := syncmock.NewTarget(t)
+	target.On("FullSync", conf.Sync).Return(syncErr).Once()
+
+	service := NewService(target, conf)
+	service.runCron = func(*cron.Cron) {
+		t.Fatal("invalid schedule must not start")
+	}
+
+	err := service.Run()
+	require.ErrorContains(t, err, "cron job")
+	outcome, ok := service.State.Latest()
+	require.True(t, ok)
+	require.False(t, outcome.Success)
 }
 
 func TestRun_webhook_error_does_not_affect_result(t *testing.T) {

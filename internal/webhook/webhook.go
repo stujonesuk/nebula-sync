@@ -2,7 +2,6 @@ package webhook
 
 import (
 	"context"
-	"crypto/tls"
 	"fmt"
 	"net/http"
 	"strings"
@@ -11,12 +10,13 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/lovelaze/nebula-sync/internal/config"
+	"github.com/lovelaze/nebula-sync/internal/httpclient"
 	"github.com/lovelaze/nebula-sync/version"
 )
 
 const (
 	timeout                        = 10 * time.Second
-	invalidHTTPStatusCodeThreshold = 400
+	invalidHTTPStatusCodeThreshold = 300
 )
 
 type Client struct {
@@ -27,14 +27,17 @@ type Client struct {
 
 func NewClient(c *config.WebhookSettings) *Client {
 	return &Client{
-		success: c.Success,
-		failure: c.Failure,
-		httpClient: &http.Client{
-			Timeout: timeout,
-			Transport: &http.Transport{
-				TLSClientConfig: &tls.Config{InsecureSkipVerify: c.Client.SkipTLSVerification},
-			},
-		},
+		success:    c.Success,
+		failure:    c.Failure,
+		httpClient: newHTTPClient(c.Client.SkipTLSVerification),
+	}
+}
+
+func newHTTPClient(skipTLSVerification bool) *http.Client {
+	return &http.Client{
+		Timeout:       timeout,
+		Transport:     httpclient.NewTransport(skipTLSVerification),
+		CheckRedirect: httpclient.NoRedirects,
 	}
 }
 

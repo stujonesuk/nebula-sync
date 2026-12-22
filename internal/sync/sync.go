@@ -41,16 +41,18 @@ func (target *target) sync(syncFunc func() error, mode string) error {
 		target.deleteSessions()
 	}()
 
-	if err := target.authenticate(); err != nil {
-		return fmt.Errorf("authenticate: %w", err)
+	if authErr := target.authenticate(); authErr != nil {
+		err = fmt.Errorf("authenticate: %w", authErr)
+		return err
 	}
 
-	return syncFunc()
+	err = syncFunc()
+	return err
 }
 
 func (target *target) authenticate() error {
 	log.Info().Msg("Authenticating clients...")
-	if err := target.Primary.PostAuth(); err != nil {
+	if err := retry.Fixed(func() error { return target.Primary.PostAuth() }, retry.AttemptsPostAuth); err != nil {
 		return err
 	}
 
@@ -67,7 +69,9 @@ func (target *target) authenticate() error {
 
 func (target *target) deleteSessions() {
 	log.Info().Msg("Invalidating sessions...")
-	if err := target.Primary.DeleteSession(); err != nil {
+	if err := retry.Fixed(func() error {
+		return target.Primary.DeleteSession()
+	}, retry.AttemptsDeleteSession); err != nil {
 		log.Warn().Msgf("Failed to invalidate session for target: %s", target.Primary.String())
 	}
 
@@ -82,8 +86,12 @@ func (target *target) deleteSessions() {
 
 func (target *target) syncTeleporters(gravitySettings *config.GravitySettings) error {
 	log.Info().Msg("Syncing teleporters...")
-	conf, err := target.Primary.GetTeleporter()
-	if err != nil {
+	var conf []byte
+	if err := retry.Fixed(func() error {
+		var err error
+		conf, err = target.Primary.GetTeleporter()
+		return err
+	}, retry.AttemptsGetTeleporter); err != nil {
 		return err
 	}
 
@@ -100,13 +108,17 @@ func (target *target) syncTeleporters(gravitySettings *config.GravitySettings) e
 		}
 	}
 
-	return err
+	return nil
 }
 
 func (target *target) syncConfigs(configSettings *config.ConfigSettings) error {
 	log.Info().Msg("Syncing configs...")
-	configResponse, err := target.Primary.GetConfig()
-	if err != nil {
+	var configResponse *model.ConfigResponse
+	if err := retry.Fixed(func() error {
+		var err error
+		configResponse, err = target.Primary.GetConfig()
+		return err
+	}, retry.AttemptsGetConfig); err != nil {
 		return err
 	}
 
@@ -120,16 +132,13 @@ func (target *target) syncConfigs(configSettings *config.ConfigSettings) error {
 		}
 	}
 
-	return err
+	return nil
 }
 
 func (target *target) runGravity() error {
-	log.Info().Msg("Running gravity...")
+	log.Info().Msg("Running gravity on replicas...")
 
-	if err := target.Primary.PostRunGravity(); err != nil {
-		return err
-	}
-
+	// Only the replicas imported anything, so the primary's gravity database is left alone
 	for _, replica := range target.Replicas {
 		if err := retry.Fixed(func() error {
 			return replica.PostRunGravity()
