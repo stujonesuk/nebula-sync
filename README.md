@@ -28,10 +28,9 @@ With thanks to the contributors to these forks:
 Dependency and CI updates were informed by the upstream Renovate pull requests.
 Changes were adapted rather than necessarily cherry-picked verbatim.
 
-[![Release version](https://img.shields.io/github/v/release/lovelaze/nebula-sync)](https://github.com/lovelaze/nebula-sync/releases/latest)
-[![Tests](https://img.shields.io/github/actions/workflow/status/lovelaze/nebula-sync/go.yml?branch=main&label=tests)](https://github.com/lovelaze/nebula-sync/actions/workflows/go.yml?query=branch%3Amain)
-![Go version](https://img.shields.io/github/go-mod/go-version/lovelaze/nebula-sync)
-[![Docker image size](https://img.shields.io/docker/image-size/lovelaze/nebula-sync/latest)](https://hub.docker.com/r/lovelaze/nebula-sync)
+[![Release version](https://img.shields.io/github/v/release/stujonesuk/nebula-sync)](https://github.com/stujonesuk/nebula-sync/releases/latest)
+[![Tests](https://img.shields.io/github/actions/workflow/status/stujonesuk/nebula-sync/go.yml?branch=main&label=tests)](https://github.com/stujonesuk/nebula-sync/actions/workflows/go.yml?query=branch%3Amain)
+![Go version](https://img.shields.io/github/go-mod/go-version/stujonesuk/nebula-sync)
 
 Synchronize Pi-hole v6.x configuration to replicas.
 
@@ -46,18 +45,20 @@ This project is not a part of the [official Pi-hole project](https://github.com/
 
 
 ### Linux/OSX binary
-Download binary from the [latest release](https://github.com/lovelaze/nebula-sync/releases/latest) or build from source:
-```
-go install github.com/lovelaze/nebula-sync@latest
+Download binary from the [latest release](https://github.com/stujonesuk/nebula-sync/releases/latest) or build from source:
+```bash
+git clone https://github.com/stujonesuk/nebula-sync.git
+cd nebula-sync
+go build -o nebula-sync .
 ```
 
 Run binary:
 ```bash
 # run
-nebula-sync run
+./nebula-sync run
 
 # read envs from file
-nebula-sync run --env-file .env
+./nebula-sync run --env-file .env
 ```
 
 ### Docker Compose (recommended)
@@ -66,7 +67,7 @@ nebula-sync run --env-file .env
 ---
 services:
   nebula-sync:
-    image: ghcr.io/lovelaze/nebula-sync:latest
+    image: ghcr.io/stujonesuk/nebula-sync:latest
     container_name: nebula-sync
     restart: unless-stopped
     environment:
@@ -86,11 +87,11 @@ docker run --rm \
   -e REPLICAS="http://ph2.example.com|password" \
   -e FULL_SYNC=true \
   -e RUN_GRAVITY=true \
-  ghcr.io/lovelaze/nebula-sync:latest
+  ghcr.io/stujonesuk/nebula-sync:latest
 ```
 
 ## Examples
-Env and docker-compose examples can be found [here](https://github.com/lovelaze/nebula-sync/tree/main/examples)
+Env and docker-compose examples can be found [here](https://github.com/stujonesuk/nebula-sync/tree/main/examples)
 
 ## Configuration
 
@@ -261,6 +262,6 @@ When using Pi-hole's app passwords ("Configure app password" in the Web interfac
 
 ## Disclaimer
 
-This project is an unofficial, community-maintained project and is not affiliated with the [official Pi-hole project](https://github.com/pi-hole). It aims to add sync/replication features not available in the core Pi-hole product but operates independently of Pi-hole LLC. Although tested across various environments, using any software from the Internet involves inherent risks. See the [license](https://github.com/lovelaze/nebula-sync/blob/main/LICENSE) for more details.
+This project is an unofficial, community-maintained project and is not affiliated with the [official Pi-hole project](https://github.com/pi-hole). It aims to add sync/replication features not available in the core Pi-hole product but operates independently of Pi-hole LLC. Although tested across various environments, using any software from the Internet involves inherent risks. See the [license](https://github.com/stujonesuk/nebula-sync/blob/main/LICENSE) for more details.
 
 Pi-hole and the Pi-hole logo are [registered trademarks](https://pi-hole.net/trademark-rules-and-brand-guidelines) of Pi-hole LLC.
