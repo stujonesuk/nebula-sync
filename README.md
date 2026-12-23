@@ -78,6 +78,14 @@ services:
     - CRON=0 * * * *
 ```
 
+### Unstable ARMv7 images
+
+Each push to `main` builds an ARMv7-only image at
+`ghcr.io/stujonesuk/nebula-sync:unstable`. The same image is also tagged with
+the short commit hash, for example `ghcr.io/stujonesuk/nebula-sync:a96763f`.
+These development images do not create a release and may be less stable than
+the release images.
+
 ### Docker CLI
 
 ```bash
