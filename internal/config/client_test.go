@@ -54,6 +54,7 @@ func TestConfig_LoadClientLongTimeout(t *testing.T) {
 }
 
 func TestClient_NewHTTPClient_TLSMinVersion(t *testing.T) {
+	t.Setenv("DEBUG", "false")
 	client := &Client{SkipTLSVerification: false, Timeout: 20}
 
 	httpClient := client.NewHTTPClient()

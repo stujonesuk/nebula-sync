@@ -9,6 +9,7 @@ import (
 	"github.com/kelseyhightower/envconfig"
 
 	"github.com/lovelaze/nebula-sync/internal/httpclient"
+	"github.com/lovelaze/nebula-sync/internal/httpdebug"
 )
 
 type Client struct {
@@ -36,7 +37,7 @@ func (c *Config) loadClient() error {
 func (c *Client) NewHTTPClient() *http.Client {
 	return &http.Client{
 		Timeout:       time.Duration(c.Timeout) * time.Second,
-		Transport:     httpclient.NewTransport(c.SkipTLSVerification),
+		Transport:     httpdebug.Wrap(httpclient.NewTransport(c.SkipTLSVerification)),
 		CheckRedirect: httpclient.NoRedirects,
 	}
 }

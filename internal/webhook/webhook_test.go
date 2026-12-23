@@ -111,6 +111,7 @@ func TestWebhook(t *testing.T) {
 }
 
 func TestWebhookTransport(t *testing.T) {
+	t.Setenv("DEBUG", "false")
 	for _, skip := range []bool{false, true} {
 		client := NewClient(&config.WebhookSettings{Client: config.WebhookClient{SkipTLSVerification: skip}})
 		transport, ok := client.httpClient.Transport.(*http.Transport)

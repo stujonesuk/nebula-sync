@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+
+	"github.com/lovelaze/nebula-sync/internal/httpdebug"
 )
 
 const DefaultPort = 8080
@@ -34,7 +36,9 @@ func Check(url string) error {
 		return fmt.Errorf("health check failed: %w", err)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	client := *http.DefaultClient
+	client.Transport = httpdebug.Wrap(client.Transport)
+	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("health check failed: %w", err)
 	}

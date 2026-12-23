@@ -11,6 +11,7 @@ import (
 
 	"github.com/lovelaze/nebula-sync/internal/config"
 	"github.com/lovelaze/nebula-sync/internal/httpclient"
+	"github.com/lovelaze/nebula-sync/internal/httpdebug"
 	"github.com/lovelaze/nebula-sync/version"
 )
 
@@ -36,7 +37,7 @@ func NewClient(c *config.WebhookSettings) *Client {
 func newHTTPClient(skipTLSVerification bool) *http.Client {
 	return &http.Client{
 		Timeout:       timeout,
-		Transport:     httpclient.NewTransport(skipTLSVerification),
+		Transport:     httpdebug.Wrap(httpclient.NewTransport(skipTLSVerification)),
 		CheckRedirect: httpclient.NoRedirects,
 	}
 }
