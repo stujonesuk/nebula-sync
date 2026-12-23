@@ -124,6 +124,22 @@ an empty password, for example `PRIMARY=http://ph1.example.com|` or
 | `CLIENT_RETRY_DELAY_SECONDS`       | 1       | 5               | Seconds to delay between connection attempts       |
 | `CLIENT_TIMEOUT_SECONDS`           | 20      | 60              | Http client timeout in seconds                     |
 | `CLIENT_LONG_TIMEOUT_SECONDS`      | 300     | 900             | Whole-request timeout for Teleporter and gravity operations |
+| `DEBUG`                            | disabled | `true`          | Enable HTTP request and response diagnostics on stdout |
+
+`DEBUG` is enabled only by the exact value `true`; it is separate from
+`NS_DEBUG` and `SYNC_CONFIG_DEBUG`. It logs outgoing Pi-hole, webhook and
+health-check requests, response status and headers, transport errors, and body
+bytes as they are read (quoted and escaped, including binary data). Each
+exchange has an ID for correlating its lines. Streaming bodies are not read
+ahead; a body closed before EOF is reported as such. For non-success responses
+with a request deadline, DEBUG reads any remaining body on close (unless a read
+is already in progress) so that error details are available; this can delay
+closing until the client timeout.
+
+**Warning:** DEBUG output is not redacted and can contain passwords, session
+tokens, webhook credentials, configuration, and complete Teleporter archives.
+It can be very large. Enable it only temporarily, restrict access to stdout logs,
+and remove or sanitize logs before sharing them.
 
 If gravity or a Teleporter operation exceeds its timeout, it may be retried;
 set the long timeout high enough for the largest operation on your instances.
